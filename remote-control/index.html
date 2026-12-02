@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f3f3f3">
+<title>Vespa Remote</title>
+<!-- Vespa Presenter phone remote over the internet. Host this one file on any website (HTTPS).
+     Phones reach it by scanning the QR code in Vespa > Remote. It talks to Vespa Cloud (BreadBackend). -->
+<style>
+:root {
+  --accent: #005fb8; --on-accent: #fff; --bg: #f3f3f3; --card: #fbfbfb; --line: #e5e5e5; --txt: #1b1b1b; --dis: #616161;
+  --ctl: #fbfbfb; --live: #c42b1c; --live-bg: #fde7e9; --sel: rgba(0,0,0,.055); --ok: #0f7b0f;
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --accent: #60cdff; --on-accent: #000; --bg: #202020; --card: #2b2b2b; --line: #3a3a3a; --txt: #fff; --dis: #c5c5c5; --ctl: #373737; --live: #ff99a4; --live-bg: #442326; --sel: rgba(255,255,255,.08); --ok: #6ccb5f; }
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--txt); font: 16px/1.4 var(--font); padding: env(safe-area-inset-top) env(safe-area-inset-right) calc(16px + env(safe-area-inset-bottom)) env(safe-area-inset-left); }
+button, input { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+.top { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--bg); border-bottom: 1px solid var(--line); }
+.top .grow { flex: 1; min-width: 0; }
+.ttl { font-weight: 600; font-size: 17px; }
+.sub { font-size: 13px; color: var(--dis); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #8a8a8a; vertical-align: 1px; }
+.dot.on { background: var(--ok); }
+main { padding: 12px 16px; display: flex; flex-direction: column; gap: 12px; max-width: 640px; margin: 0 auto; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+.card h2 { font-size: 15px; margin: 0 0 8px; }
+.lbl { font-size: 13px; color: var(--dis); display: flex; gap: 8px; align-items: center; }
+.live { background: var(--live); color: #fff; font-size: 11px; font-weight: 600; letter-spacing: .6px; padding: 1px 8px; border-radius: 10px; }
+.now { font-weight: 600; font-size: 20px; line-height: 1.35; white-space: pre-line; margin: 8px 0 10px; min-height: 1.35em; }
+.next { font-size: 14px; color: var(--dis); border-top: 1px solid var(--line); padding-top: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.next b { margin-right: 6px; }
+.nav { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; }
+button { border: 1px solid var(--line); background: var(--ctl); border-radius: 8px; padding: 12px; cursor: pointer; }
+button:active { filter: brightness(.94); }
+button.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 600; }
+.big { min-height: 84px; font-size: 19px; font-weight: 600; }
+/* bottom bar: Black, Clear, Logo, Clear All */
+body.has-bar { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+.bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--line); box-shadow: 0 -4px 16px rgba(0,0,0,.12); }
+.bar button { padding: 12px 4px; font-size: 15px; font-weight: 600; min-height: 52px; }
+.bar button.on { background: var(--live); color: #fff; border-color: transparent; }
+/* slide grid: 2 across in portrait, more when there is room */
+.grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+@media (orientation: landscape), (min-width: 560px) { .grid { grid-template-columns: repeat(3, 1fr); } }
+@media (orientation: landscape) and (min-width: 760px) { .grid { grid-template-columns: repeat(4, 1fr); } }
+.tile { position: relative; display: flex; flex-direction: column; padding: 0; border: 0; background: none; border-radius: 10px; text-align: left; overflow: hidden; }
+.tile .face { aspect-ratio: 16 / 9; width: 100%; background: #111827; color: #fff; border-radius: 8px; display: flex; align-items: center; justify-content: center; text-align: center;
+  padding: 6px 8px; font-size: 11px; line-height: 1.3; font-weight: 600; overflow: hidden; box-shadow: 0 0 0 1px var(--line); }
+.tile .face span { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
+.tile .cap { display: flex; align-items: center; gap: 6px; padding: 5px 2px 2px; font-size: 12px; color: var(--dis); }
+.tile .cap .n, .tile .cap .n2 { margin-left: auto; }
+.tile .pill { color: #fff; border-radius: 6px; padding: 0 6px; font-size: 11px; font-weight: 600; background: #6b6b6b; max-width: 75%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile.on .face { box-shadow: inset 0 0 0 3px var(--live); }
+.tile .tag { background: var(--live); color: #fff; font-size: 10px; font-weight: 700; letter-spacing: .5px; padding: 1px 6px; border-radius: 8px; display: none; }
+.tile.on .tag { display: inline-block; }
+.tile.on .n { display: none; }
+.tile:active .face { filter: brightness(1.25); }
+.g-verse { background: #005fb8 !important; } .g-chorus { background: #c42b1c !important; } .g-pre { background: #ca5010 !important; } .g-bridge { background: #8764b8 !important; }
+.g-tag { background: #0f7b0f !important; } .g-scripture { background: #9d5d00 !important; } .g-media { background: #00727a !important; }
+.list { display: flex; flex-direction: column; gap: 2px; max-height: 50vh; overflow: auto; }
+.row { display: flex; gap: 10px; align-items: flex-start; text-align: left; padding: 10px; border: 0; background: none; border-radius: 6px; width: 100%; }
+.row:hover { background: var(--sel); }
+.row.on { background: var(--live-bg); }
+.row .n { color: var(--dis); min-width: 22px; font-size: 13px; padding-top: 1px; }
+.row .t { flex: 1; white-space: pre-line; font-size: 14px; }
+.row .l { font-size: 12px; font-weight: 600; color: var(--dis); display: block; }
+.msgrow { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+input[type=text], input[type=email], input[type=password] { flex: 1; min-width: 0; padding: 11px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--ctl); width: 100%; }
+.form { display: flex; flex-direction: column; gap: 10px; }
+.err { color: var(--live); font-size: 14px; }
+.hint { color: var(--dis); font-size: 14px; }
+.link { background: none; border: 0; padding: 4px 0; color: var(--accent); text-decoration: underline; }
+.center { text-align: center; padding: 30px 10px; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="grow">
+    <div class="ttl">Vespa Remote</div>
+    <div class="sub"><span class="dot" id="dot"></span> <span id="status">Starting...</span></div>
+  </div>
+  <button id="signOut" class="link" hidden>Sign out</button>
+</header>
+
+<main>
+  <!-- no QR link -->
+  <section class="card center" id="noLink" hidden>
+    <h2>Scan the QR code</h2>
+    <p class="hint">On the Vespa computer, click <b>Remote</b> on the toolbar, then <b>Let Phones Connect</b>, and scan the QR code with this phone's camera.</p>
+  </section>
+
+  <!-- sign in / create account -->
+  <section class="card" id="auth" hidden>
+    <h2 id="authTitle">Sign in to Vespa</h2>
+    <p class="hint">To control Vespa from this phone, sign in with a Vespa account, or create a free one.</p>
+    <form class="form" id="authForm">
+      <input type="email" id="email" placeholder="Email" autocomplete="username" required>
+      <input type="password" id="pass" placeholder="Password (8 characters or more)" autocomplete="current-password" required>
+      <input type="password" id="pass2" placeholder="Type the password again" autocomplete="new-password" hidden>
+      <div class="err" id="authErr" hidden></div>
+      <button class="primary" id="authBtn" type="submit">Sign In</button>
+    </form>
+    <div class="msgrow" style="justify-content:space-between">
+      <button class="link" id="authSwap" type="button">New here? Create an account</button>
+      <button class="link" id="forgot" type="button">Forgot password?</button>
+    </div>
+  </section>
+
+  <!-- waiting / error -->
+  <section class="card center" id="wait" hidden><p id="waitTxt">Connecting to Vespa...</p></section>
+
+  <!-- the remote -->
+  <div id="remote" hidden style="display:contents">
+    <section class="card">
+      <div class="lbl"><span class="live">LIVE</span> <span id="nowTitle">Nothing live</span></div>
+      <div class="now" id="nowText"></div>
+      <div class="next"><b>Next</b> <span id="nextText">&mdash;</span></div>
+    </section>
+    <section class="nav">
+      <button class="big" id="prev">&#9664; Previous</button>
+      <button class="big primary" id="next">Next &#9654;</button>
+    </section>
+    <section class="card" id="slidesCard">
+      <h2 id="slidesTitle">Slides</h2>
+      <div class="grid" id="slides"></div>
+      <p class="hint" id="slidesHint">Tap an item in the service order below to show its slides here.</p>
+    </section>
+    <section class="card">
+      <h2 id="svcTitle">Service Order</h2>
+      <div class="list" id="service"></div>
+    </section>
+    <section class="card">
+      <h2>Stage message</h2>
+      <div class="msgrow">
+        <input type="text" id="msg" placeholder="Message for the stage monitor" maxlength="300" enterkeyhint="send">
+        <button id="msgSend" class="primary">Send</button>
+      </div>
+      <div class="msgrow">
+        <label><input type="checkbox" id="msgFlash"> Flash</label>
+        <span style="flex:1"></span>
+        <button id="msgClear">Clear message</button>
+      </div>
+    </section>
+  </div>
+</main>
+<nav class="bar" id="bar" hidden>
+  <button id="black">Black</button>
+  <button id="clear">Clear</button>
+  <button id="logo">Logo</button>
+  <button id="clearAll">Clear All</button>
+</nav>
+
+<script src="https://kaidaz18.duckdns.org/sdk/bread-client.js"></script>
+<script>
+(function () {
+  'use strict';
+  var BACKEND = 'https://kaidaz18.duckdns.org', SLUG = 'vesper-presentation-software', KEY = 'pk_live_LDtiPPPsRE1psDbDSJJAmbT6';
+  var API = BACKEND + '/api/v1/' + SLUG;
+  var $ = function (id) { return document.getElementById(id); };
+  var show = function (id) { ['noLink', 'auth', 'wait', 'remote'].forEach(function (x) { $(x).hidden = x !== id; }); $('bar').hidden = id !== 'remote'; document.body.classList.toggle('has-bar', id === 'remote'); };
+  var status = function (t, on) { $('status').textContent = t; $('dot').className = 'dot' + (on ? ' on' : ''); };
+  var errText = function (e) { return (e && (e.error || e.message)) || 'Vespa Cloud could not be reached. Check the internet connection.'; };
+  if (!window.BreadClient) { show('wait'); $('waitTxt').textContent = 'Vespa Cloud could not be reached. Check the internet connection and reload.'; status('Offline'); return; }
+  var bread = new BreadClient({ baseUrl: BACKEND, projectSlug: SLUG, apiKey: KEY });
+
+  /* the QR code's link carries #h=<host account>&s=<session>&k=<secret>; keep it so a reload or sign-in does not lose it */
+  var q = new URLSearchParams(location.hash.slice(1));
+  var link = { h: q.get('h'), s: q.get('s'), k: q.get('k') };
+  if (link.h && link.s && link.k) { try { localStorage.setItem('vespa.remote.link', JSON.stringify(link)); } catch (e) {} history.replaceState(null, '', location.pathname + location.search); }
+  else { try { link = JSON.parse(localStorage.getItem('vespa.remote.link')) || {}; } catch (e) { link = {}; } }
+
+  var me = null, stopLive = null, poll = null, lastState = null;
+
+  /* ---------------- sign in */
+  var mode = 'in';
+  function drawAuth() {
+    $('authTitle').textContent = mode === 'in' ? 'Sign in to Vespa' : 'Create a Vespa account';
+    $('authBtn').textContent = mode === 'in' ? 'Sign In' : 'Create Account';
+    $('authSwap').textContent = mode === 'in' ? 'New here? Create an account' : 'Already have an account? Sign in';
+    $('pass2').hidden = mode === 'in'; $('forgot').hidden = mode !== 'in';
+    $('pass').autocomplete = mode === 'in' ? 'current-password' : 'new-password';
+    $('authErr').hidden = true;
+  }
+  function authErr(t) { $('authErr').textContent = t; $('authErr').hidden = false; }
+  $('authSwap').onclick = function () { mode = mode === 'in' ? 'up' : 'in'; drawAuth(); };
+  $('forgot').onclick = function () {
+    var em = $('email').value.trim(); if (!em) return authErr('Type your email address first.');
+    bread.auth.forgotPassword(em).then(function () { authErr('If that email has an account, a link to choose a new password is on its way.'); }, function (e) { authErr(errText(e)); });
+  };
+  $('authForm').onsubmit = async function (e) {
+    e.preventDefault();
+    var em = $('email').value.trim(), pw = $('pass').value;
+    if (mode === 'up' && (pw.length < 8 || pw.length > 72)) return authErr('The password needs 8 to 72 characters.');
+    if (mode === 'up' && pw !== $('pass2').value) return authErr('The two passwords are different.');
+    $('authBtn').disabled = true;
+    try {
+      var res = mode === 'in' ? await bread.auth.login(em, pw) : await bread.auth.signup(em, pw);
+      if (res.mfaRequired) {
+        var code = prompt('Enter the 6-digit code from your authenticator app:');
+        if (!code) throw { error: 'Sign-in cancelled.' };
+        res = await bread.auth.mfa.verify(res.mfaToken, code.trim());
+      }
+      me = res.user; start();
+    } catch (x) { authErr(x && x.status === 409 ? 'That email already has an account. Sign in instead.' : errText(x)); }
+    $('authBtn').disabled = false;
+  };
+  $('signOut').onclick = async function () { stop(); await bread.auth.logout(); me = null; boot(); };
+
+  /* ---------------- connect */
+  function send(kind, extra) {
+    var d = { hostId: link.h, sid: link.s, kind: kind };
+    for (var k in extra) d[k] = extra[k];
+    return bread.collection('remoteCommands').create(d);
+  }
+  function cmd(c) {
+    if (!lastState) return;
+    send('cmd', { cmd: c }).catch(function (e) { status(errText(e)); });
+  }
+  async function start() {
+    $('signOut').hidden = false;
+    if (!link.h || !link.s || !link.k) { show('noLink'); status('Not connected'); return; }
+    show('wait'); $('waitTxt').textContent = 'Connecting to Vespa...'; status('Connecting...');
+    /* already allowed? */
+    try { render(await bread.collection('remoteSessions').getById(link.s)); return connected(); } catch (e) { if (e && e.status === 404) return gone(); }
+    try { await send('join', { key: link.k }); } catch (e) { $('waitTxt').textContent = 'Could not reach Vespa: ' + errText(e); status('Error'); return; }
+    for (var i = 0; i < 20; i++) {
+      await new Promise(function (r) { setTimeout(r, 1500); });
+      try { render(await bread.collection('remoteSessions').getById(link.s)); return connected(); }
+      catch (e) { if (e && e.status === 404) return gone(); }
+    }
+    $('waitTxt').textContent = 'Vespa did not answer. Make sure Vespa is open on the computer and phone access is on (toolbar > Remote), then reload this page. If a new QR code was made, scan it again.';
+    status('Not connected');
+  }
+  function gone() {
+    try { localStorage.removeItem('vespa.remote.link'); } catch (e) {}
+    show('noLink'); status('This QR code has ended');
+  }
+  function connected() {
+    show('remote'); status('Connected', true);
+    stop();
+    stopLive = live();
+    poll = setInterval(function () {
+      bread.collection('remoteSessions').getById(link.s).then(function (d) { render(d); status('Connected', true); }, function (e) { if (e && (e.status === 404 || e.status === 403)) { stop(); gone(); } else status('Reconnecting...'); });
+    }, 5000);
+  }
+  function stop() { if (stopLive) stopLive(); stopLive = null; clearInterval(poll); }
+  /* realtime updates; re-connects if the connection drops */
+  function live() {
+    var stopped = false, ctrl, t;
+    var run = async function () {
+      if (stopped) return;
+      ctrl = new AbortController();
+      try {
+        var r = await fetch(API + '/realtime?collection=remoteSessions', { headers: { 'x-api-key': KEY, Authorization: 'Bearer ' + bread.token }, signal: ctrl.signal });
+        if (r.status === 401) { try { await bread.auth.refresh(); } catch (e) {} }
+        if (r.ok && r.body) {
+          var rd = r.body.getReader(), dec = new TextDecoder(), buf = '', data = '';
+          for (;;) {
+            var x = await rd.read(); if (x.done) break;
+            buf += dec.decode(x.value, { stream: true });
+            var lines = buf.split('\n'); buf = lines.pop() || '';
+            lines.forEach(function (ln) {
+              if (ln.indexOf('data:') === 0) data += ln.slice(5).trim();
+              else if (!ln.trim()) { if (data) { try { var ev = JSON.parse(data); if (ev.docId === link.s) { if (ev.action === 'delete') { stop(); gone(); } else if (ev.doc) render(ev.doc); } } catch (e) {} } data = ''; }
+            });
+          }
+        }
+      } catch (e) { if (stopped) return; }
+      if (!stopped) t = setTimeout(run, 3000);
+    };
+    run();
+    return function () { stopped = true; clearTimeout(t); if (ctrl) ctrl.abort(); };
+  }
+
+  /* ---------------- show the state */
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function render(doc) {
+    var s = doc && doc.state; if (!s) return;
+    var key = JSON.stringify(s); if (lastState && JSON.stringify(lastState) === key) return;
+    lastState = s;
+    document.title = 'Vespa Remote' + (doc.hostName ? ' - ' + doc.hostName : '');
+    $('nowTitle').textContent = s.title ? s.title + (s.nowLabel ? ' - ' + s.nowLabel : '') : 'Nothing live';
+    $('nowText').textContent = s.now || '';
+    $('nextText').textContent = s.next || '—';
+    $('black').classList.toggle('on', !!s.black); $('clear').classList.toggle('on', !!s.clear); $('logo').classList.toggle('on', !!s.logo);
+    $('svcTitle').textContent = s.service || 'Service Order';
+    $('service').innerHTML = (s.order || []).map(function (o, i) { return '<button class="row' + (o.uid === s.liveUid ? ' on' : '') + '" data-uid="' + esc(o.uid) + '"><span class="n">' + (i + 1) + '</span><span class="t">' + esc(o.title) + '</span></button>'; }).join('') || '<p class="hint">The service is empty.</p>';
+    var has = !!(s.slides && s.slides.length);
+    $('slidesTitle').textContent = s.title || 'Slides';
+    $('slidesHint').hidden = has;
+    var newItem = $('slides').dataset.item !== (s.liveUid || s.title || '');
+    $('slides').dataset.item = s.liveUid || s.title || '';
+    $('slides').innerHTML = (s.slides || []).map(function (x, i) {
+      return '<button class="tile' + (i === s.index ? ' on' : '') + '" data-i="' + i + '"><span class="face"><span>' + esc(x.t || x.l) + '</span></span>' +
+        '<span class="cap"><span class="pill g-' + esc(x.g) + '">' + esc(x.l || 'Slide') + '</span><span class="n">' + (i + 1) + '</span><span class="tag n2">LIVE</span></span></button>';
+    }).join('');
+    var live = $('slides').querySelector('.tile.on');
+    if (live && (newItem || !inView(live))) live.scrollIntoView({ block: newItem ? 'start' : 'nearest', behavior: 'smooth' });
+    if (s.message && document.activeElement !== $('msg')) { $('msg').value = s.message.text || ''; $('msgFlash').checked = !!s.message.flash; }
+  }
+  function inView(el) { var r = el.getBoundingClientRect(); return r.top >= 60 && r.bottom <= innerHeight - 90; }
+  $('service').onclick = function (e) { var b = e.target.closest('[data-uid]'); if (b) cmd({ action: 'goto', uid: b.dataset.uid, index: 0 }); };
+  $('slides').onclick = function (e) { var b = e.target.closest('[data-i]'); if (b) cmd({ action: 'slide', index: +b.dataset.i }); };
+  $('next').onclick = function () { cmd({ action: 'next' }); };
+  $('prev').onclick = function () { cmd({ action: 'prev' }); };
+  ['black', 'clear', 'logo', 'clearAll'].forEach(function (k) { $(k).onclick = function () { cmd({ action: k }); }; });
+  var sendMsg = function () { cmd({ action: 'message', text: $('msg').value.trim(), flash: $('msgFlash').checked }); };
+  $('msgSend').onclick = sendMsg;
+  $('msg').onkeydown = function (e) { if (e.key === 'Enter') sendMsg(); };
+  $('msgClear').onclick = function () { $('msg').value = ''; sendMsg(); };
+
+  async function boot() {
+    $('signOut').hidden = true;
+    if (bread.auth.isSignedIn()) {
+      try { me = (await bread.auth.me()).user; return start(); }
+      catch (e) { if (!e || e.status !== 401) { show('wait'); $('waitTxt').textContent = errText(e); status('Offline'); return; } await bread.auth.logout(); }
+    }
+    mode = 'in'; drawAuth(); show('auth'); status('Not signed in');
+  }
+  boot();
+})();
+</script>
+</body>
+</html>
